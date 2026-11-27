@@ -16,8 +16,8 @@ The installer is per-user and does not request administrator access.
 </p>
 
 ## Download
-After the repository is published, download the installer or portable ZIP from its **Releases > Assets** page.   
-Binaries are unsigned; Windows may show an
+Go to [**Releases > Assets**](https://github.com/maksokami/open-winapp-launch/releases) page to download windows binaries.     
+> Binaries are unsigned; Windows may show an
 unknown-publisher warning. Do not disable Windows security features globally.
 
 ## Guides

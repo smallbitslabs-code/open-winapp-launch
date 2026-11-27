@@ -11,6 +11,7 @@
 .vscode/
 docs/IMP*
 docs/BRAIN*
+docs/SIGN*
 
 # Signing material and credentials must never be published.
 *.pfx

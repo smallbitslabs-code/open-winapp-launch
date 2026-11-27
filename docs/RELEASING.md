@@ -74,6 +74,11 @@ git push -u origin release/0.1.1
 gh pr create --base main --title "Prepare version 0.1.1" --body "Version bump and release preparation."
 ```
 
+If using WSL:
+```
+wsl.exe --exec bash -lc 'cd /mnt/c/Users/username/path/open-winapp-launch && cargo check'
+```
+
 Stage any other intentional documentation/code changes too. `cargo check`
 refreshes the package version in `Cargo.lock`; review both together. Merge the PR
 only after CI and review. For the very first release, use the existing `0.1.0`
