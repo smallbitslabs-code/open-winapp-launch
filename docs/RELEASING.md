@@ -12,15 +12,16 @@ version. Increase PATCH for compatible fixes, MINOR for new functionality, and
 MAJOR for incompatible changes. Before 1.0, document incompatible changes
 explicitly. This workflow supports stable releases only, not prerelease suffixes.
 
-| Event | Automatic result |
+| Event | Automatic result (`.github/workflows/build.yml`) |
 |---|---|
-| Pull request or push to main | Windows format, tests, Clippy, workflow policy, dependency audit |
-| Weekly schedule | Repeat CI, including fresh RustSec advisory checks |
-| Push a vMAJOR.MINOR.PATCH tag | Validate version/ancestry, audit, test, build Windows x64, package |
-| Successful tag build | Create a **draft** GitHub Release with artifacts |
-| Maintainer publishes draft | Public release becomes available for users |
+| Pull request, push to main, push of a `v*` tag, or manual run | Build the Windows x64 release executable and upload it as the `open-winapp-launcher-windows-x64` workflow artifact |
 
-Builds run on `windows-2025` (a Windows Server CI image), targeting
+The build workflow produces only the unsigned binary. Signing, packaging, and
+release publication are intended to be handled by a separate workflow that
+consumes that artifact; until it exists, package locally (section 7) and run
+format, test, Clippy, and `cargo audit` checks yourself (section 4).
+
+Builds run on `windows-latest` (a Windows Server CI image), targeting
 `x86_64-pc-windows-msvc`. This produces Windows x64 binaries; it does **not** prove
 Windows 11 UI compatibility. Test on a real Windows 11 machine or VM before
 publishing. ARM64-native and 32-bit Windows are not release targets.
@@ -32,11 +33,10 @@ These are server settings, not things a YAML file or local branch can enforce.
 
 - **Settings > Actions > General**: enable Actions; use read-only workflow token
   permissions by default; keep approval of fork workflows enabled and do not
-  expose secrets to fork PRs. Permit only required actions. The release
-  publication job explicitly requests `contents: write`.
+  expose secrets to fork PRs. Permit only required actions.
 - **Settings > Rules > Rulesets** (or branch protection): target `main`; require
-  pull requests, resolved discussions, and passing `Windows checks` and
-  `Dependency audit` checks from `CI`. Select checks after their first run.
+  pull requests, resolved discussions, and the passing `Build Windows x64` check
+  from `Build`. Select checks after their first run.
   Require review by another maintainer when one is available. Block force pushes
   and branch deletion; keep the bypass list as small as possible.
 
@@ -97,8 +97,9 @@ git push origin v0.1.1
 The working tree should be clean before tagging. Push the tag explicitly; avoid
 `git push --tags`, which can publish unrelated tags.
 
-The release workflow verifies that the commit is already on `main` and the tag
-matches `Cargo.toml`. It rebuilds from that checkout and uploads:
+Pushing the tag runs the build workflow, which uploads only the unsigned
+`open-winapp-launcher.exe` as a workflow artifact. It does not validate the tag
+against `Cargo.toml`, package, or create a GitHub Release. A release consists of:
 
 - `open-winapp-launcher-setup-VERSION.exe`: per-user installer, Windows 11 minimum.
 - `open-winapp-launcher-VERSION-windows-x64.zip`: portable executable, docs, examples,
@@ -109,16 +110,13 @@ matches `Cargo.toml`. It rebuilds from that checkout and uploads:
 
 The full source bundle includes inactive-platform dependencies too, so it can be
 substantially larger than the binary. Retain the source asset alongside binaries.
-
-The publishing job downloads only this run's artifacts; it does not check out or
-execute application code. It creates a draft, not an immediately public release.
-No custom repository secrets or personal access token are required.
+Until a signing/release workflow exists, produce these with `scripts\package.ps1`
+(section 7) and create the draft release manually.
 
 ## 6. Review and publish the draft
 
-Open the tag's **Actions** run, review logs (especially audit and license
-warnings), then open the draft under **Releases**. Download artifacts from that
-draft, not an unrelated local build.
+Review the tag's **Actions** run logs, then open the draft under **Releases**.
+Download artifacts from that draft, not an unrelated local build.
 
 On a clean Windows 11 x64 VM using a standard user:
 
