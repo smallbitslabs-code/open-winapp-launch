@@ -7,6 +7,14 @@ section whose heading matches the `Cargo.toml` version as the GitHub Release not
 
 ## [Unreleased]
 
+### Security
+
+- Updated `serde_json` to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650,
+  RUSTSEC-2026-0659) and replaced yanked `serde`, `pin-project-lite`, and
+  `owned_ttf_parser` versions.
+- Added a `cargo-deny` policy (`deny.toml`) for the Windows target and
+  documented accepted dependency advisories in SECURITY.md.
+
 ## [0.1.1] - 2026-12-20
 
 First public release.

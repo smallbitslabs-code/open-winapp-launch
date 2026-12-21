@@ -29,6 +29,23 @@ such as PowerShell is still possible: its arguments are executable code.
 Do not use compatibility settings or scheduled tasks that run this app as
 administrator. Double-click and ordinary sign-in startup require no special setup.
 
+## Dependency advisory exceptions
+[`deny.toml`](deny.toml) evaluates only the shipped `x86_64-pc-windows-msvc`
+target. `cargo audit` checks every platform in `Cargo.lock`, so it also reports
+Linux/BSD-only crates (for example `glib`, `zvariant`, `zbus_names`) that are
+not compiled into the Windows app. The following advisories apply to the Windows
+build and are accepted. Each exception is limited to the crate that pulls it in
+today, so a new dependent still fails `cargo deny check`.
+
+| Advisory | Crate | Pulled in by | Decision |
+|---|---|---|---|
+| [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543) (unmaintained) | `chrono` | Slint (`i-slint-core`) | Accepted. It is a required dependency of the UI toolkit with no replacement we can select. It handles date/time formatting for the UI, not configuration or launch input. Remove the exception when Slint drops it. |
+| [RUSTSEC-2024-0449](https://rustsec.org/advisories/RUSTSEC-2024-0449) (unmaintained) | `unsafe-libyaml` | `serde_yaml_ng` (direct) | Accepted. It parses only the user's own config, which is already trusted per-user state (see above) and is size-capped before parsing. Replacing it means changing the YAML library, which needs config-compatibility testing. Re-evaluate if a vulnerability is published or a maintained parser becomes a drop-in replacement. |
+| [RUSTSEC-2026-0441](https://rustsec.org/advisories/RUSTSEC-2026-0441) (unmaintained) | `pin-utils` | Slint build tooling (`spin_on`) | Accepted. It runs only at compile time and is not part of the shipped binary. |
+
+These are maintenance warnings, not known vulnerabilities. Any vulnerability
+advisory still fails both `cargo audit` and `cargo deny check`.
+
 ## Release controls
 Action implementations are pinned to immutable commits. Build jobs have a
 read-only token and do not persist checkout credentials. The separate release publication job gets write access but never executes the built executable or checks out application code. This reduces exposure; it does not protect against a malicious maintainer, compromised dependency/compiler, or improperly configured repository permissions. See [release setup](docs/RELEASING.md) for branch/tag rules, dependency review, and signing limitations.
