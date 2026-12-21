@@ -1,8 +1,9 @@
 name: Build
 
+# On-demand smoke-test build: run it from the Actions tab on `main` before tagging
+# to get an executable to test. It is not used by releases; release.yml builds,
+# packages, and publishes from the tagged commit on its own.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
