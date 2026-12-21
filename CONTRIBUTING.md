@@ -25,5 +25,8 @@ Dependency changes must include the manifest and lockfile, advisory review, and
 review of license changes. Action updates must keep full commit-SHA pins.
 Run `cargo audit` after installing the version used in CI; review warnings even
 when the command succeeds. Do not silence new advisories to get a green build.
+`cargo deny check` (cargo-deny 0.22.3) applies the Windows-target advisory,
+license, and source policy in `deny.toml`. Any new exception needs a reason in
+`deny.toml` and an entry in SECURITY.md.
 
 See [docs/RELEASING.md](docs/RELEASING.md) for branch protections, versioning, and releases.

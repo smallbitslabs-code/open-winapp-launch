@@ -1,5 +1,8 @@
-name: Windows release
+name: Release
 
+# Push a stable vMAJOR.MINOR.PATCH tag that matches the Cargo.toml version on a
+# commit already merged into main. Release notes come from CHANGELOG.md.
+# Binaries are intentionally NOT signed here; signing happens in a separate repository.
 on:
   push:
     tags: ["v*"]
@@ -13,76 +16,162 @@ concurrency:
 
 jobs:
   build:
-    name: Build Windows x64
-    runs-on: windows-2025
-    timeout-minutes: 60
+    name: Build and package Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      TARGET: x86_64-pc-windows-msvc
+      CARGO_TERM_COLOR: always
+      INNO_SETUP_VERSION: 6.7.1
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Validate release tag and source branch
+
+      - name: Install pinned Rust toolchain
         shell: pwsh
         run: |
+          rustup toolchain install
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup show active-toolchain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate tag, version, and release notes
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
           if ($env:GITHUB_REF_NAME -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
-            throw "Use a stable vMAJOR.MINOR.PATCH tag"
+            throw "Use a stable vMAJOR.MINOR.PATCH tag, got '$env:GITHUB_REF_NAME'"
           }
           git merge-base --is-ancestor HEAD origin/main
-          if ($LASTEXITCODE -ne 0) { throw "Release commit must already be on main" }
+          if ($LASTEXITCODE -ne 0) { throw 'Release commit must already be on main' }
           $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw "cargo metadata failed" }
-          if ($env:GITHUB_REF_NAME -cne "v$($metadata.packages[0].version)") {
-            throw "Tag must match Cargo.toml version"
+          if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
+          $version = $metadata.packages[0].version
+          if ($env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match Cargo.toml version $version"
           }
+
+          # Extract the "## [VERSION]" section of CHANGELOG.md up to the next "## " heading.
+          $notes = [System.Collections.Generic.List[string]]::new()
+          $inSection = $false
+          foreach ($line in Get-Content CHANGELOG.md -Encoding utf8) {
+            if ($line -match '^## ') {
+              if ($inSection) { break }
+              $inSection = $line -match "^## \[$([regex]::Escape($version))\]"
+              continue
+            }
+            if ($inSection -and $line -notmatch '^\[[^\]]+\]:\s') { $notes.Add($line) }
+          }
+          $body = ($notes -join "`n").Trim()
+          if (!$body) { throw "CHANGELOG.md has no '## [$version]' section with release notes" }
+
+          $footer = @(
+            '---',
+            '',
+            '### Downloads',
+            '',
+            "- ``open-winapp-launcher-setup-$version.exe``: per-user installer (Windows 11 x64, no administrator rights).",
+            "- ``open-winapp-launcher-$version-windows-x64.zip``: portable executable with docs, examples, and license notices.",
+            "- ``open-winapp-launcher-$version-source.zip``: corresponding source with vendored Cargo dependencies for offline builds.",
+            '- `THIRD_PARTY_LICENSES.json`: dependency license inventory.',
+            '- `SHA256SUMS.txt`: SHA-256 checksums of the assets above.',
+            '',
+            '> [!WARNING]',
+            '> These binaries are **unsigned**. Windows SmartScreen may show an unknown-publisher warning.',
+            '> Checksums detect transfer corruption; they do not authenticate the publisher.'
+          ) -join "`n"
+          # Written outside the checkout: package.ps1 refuses a dirty working tree.
+          "$body`n`n$footer`n" | Set-Content "$env:RUNNER_TEMP\RELEASE_NOTES.md" -Encoding utf8NoBOM -NoNewline
+          "version=$version" >> $env:GITHUB_OUTPUT
+
       - name: Format
         run: cargo fmt --all -- --check
+
       - name: Test
         run: cargo test --locked --all-targets
+
       - name: Lint
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Install security and license tools
+
+      - name: Install audit, license, and installer tools
         shell: pwsh
         run: |
           cargo install cargo-audit --version 0.23.0 --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo install cargo-bundle-licenses --version 5.0.0 --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install innosetup --version $env:INNO_SETUP_VERSION --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Audit dependencies
         run: cargo audit
-      - name: Build
-        run: cargo build --locked --release --target x86_64-pc-windows-msvc
-      - name: Package portable app, installer, source, and checksums
+
+      - name: Build release binary
         shell: pwsh
-        run: .\scripts\package.ps1
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        run: |
+          cargo build --locked --release --target $env:TARGET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package installer, portable ZIP, source, and checksums
+        shell: pwsh
+        run: |
+          .\scripts\package.ps1
+          Get-Content dist\SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: open-winapp-launcher-windows-x64
+          name: release-assets
           path: |
             dist/*.exe
             dist/*.zip
             dist/SHA256SUMS.txt
             dist/THIRD_PARTY_LICENSES.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/RELEASE_NOTES.md
+          if-no-files-found: error
+          retention-days: 7
 
   publish:
-    name: Create draft release
+    name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: open-winapp-launcher-windows-x64
+          name: release-assets
           path: release-assets
-      - name: Create draft with matching artifacts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release-notes
+
+      - name: Verify checksums
+        working-directory: release-assets
+        run: sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        # Fails if the release already exists, so published assets are never replaced.
         run: |
           gh release create "$RELEASE_TAG" release-assets/* \
-            --verify-tag --draft --title "App Launcher $RELEASE_TAG" \
-            --notes "Windows 11 x64 build. Download the Setup executable or portable ZIP. Binaries are unsigned; SHA256SUMS.txt detects transfer corruption, not publisher identity. Review the matching source ZIP and dependency license inventory before publishing. See docs/RELEASING.md for the smoke-test checklist."
+            --verify-tag \
+            --title "Open WinApp Launch $VERSION" \
+            --notes-file release-notes/RELEASE_NOTES.md
