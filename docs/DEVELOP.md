@@ -106,7 +106,7 @@ It installs per-user without elevation; optional tasks add a desktop shortcut,
 enable startup, or launch the app after installation. Move any existing `dist`
 directory before packaging again. Pull requests run
 [checks.yml](../.github/workflows/checks.yml) (format, Clippy, tests, security
-audit, dependency review). After merge, [build.yml](../.github/workflows/build.yml)
-builds and uploads the unsigned executable from `main`; on a version tag,
-[release.yml](../.github/workflows/release.yml) packages and publishes the GitHub
+audit, dependency review). [build.yml](../.github/workflows/build.yml) runs only
+on demand, as a smoke-test build of the unsigned executable; on a version tag,
+[release.yml](../.github/workflows/release.yml) builds, packages, and publishes the GitHub
 Release. See the [release guide](RELEASING.md) for the complete process and review checklist.

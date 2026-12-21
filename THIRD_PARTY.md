@@ -25,7 +25,8 @@ for Slint's selected GPL option. The inventory's `NOT FOUND` marker does not mea
 those original notices are absent; inspect the actual files and corresponding
 source when reviewing.
 
-**Before publishing a draft release**, review license-tool warnings and the
+**Before pushing a release tag** (the release workflow publishes immediately),
+package locally (see docs/RELEASING.md section 7) and review license-tool warnings and the
 generated inventory for missing license text, incorrect detection, attribution,
 and redistribution requirements. Automatic discovery cannot guarantee license
 compliance. If a license is missing, add the verified upstream notice/license to
