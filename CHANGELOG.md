@@ -7,14 +7,6 @@ section whose heading matches the `Cargo.toml` version as the GitHub Release not
 
 ## [Unreleased]
 
-### Security
-
-- Updated `serde_json` to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650,
-  RUSTSEC-2026-0659) and replaced yanked `serde`, `pin-project-lite`, and
-  `owned_ttf_parser` versions.
-- Added a `cargo-deny` policy (`deny.toml`) for the Windows target and
-  documented accepted dependency advisories in SECURITY.md.
-
 ## [0.1.1] - 2026-12-20
 
 First public release.
@@ -38,6 +30,9 @@ First public release.
   paths, scripts, UNC/device paths, alternate data streams, and network
   executables or working directories are rejected.
 - The app refuses to run elevated.
+- Dependencies are free of known RustSec vulnerabilities (`serde_json` 1.0.157;
+  no yanked crates). A `cargo-deny` policy (`deny.toml`) covers the Windows
+  target, and accepted maintenance advisories are documented in SECURITY.md.
 
 ### Known issues
 
