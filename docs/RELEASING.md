@@ -16,12 +16,16 @@ Release notes live in [CHANGELOG.md](../CHANGELOG.md) under a
 `## [MAJOR.MINOR.PATCH] - YYYY-MM-DD` heading. Add entries under `## [Unreleased]`
 as you work and rename it to the version when preparing a release.
 
-| Event | Automatic result |
+| Event | Result |
 |---|---|
 | Pull request | `checks.yml`: rustfmt, Clippy, and tests on Windows; `cargo audit`; GitHub dependency review (blocks new dependencies with moderate+ advisories) |
 | Weekly schedule (Monday) | `checks.yml`: `cargo audit` of `main` for newly published advisories |
-| Push to main (including merged PRs) or manual run | `build.yml`: build the Windows x64 release executable and upload it as the `open-winapp-launcher-windows-x64` workflow artifact |
-| Push of a `vMAJOR.MINOR.PATCH` tag | `release.yml`: validate the tag, run format/test/Clippy/audit, package, and publish a GitHub Release with the CHANGELOG notes |
+| Manual run only (**Actions > Build > Run workflow**) | `build.yml`: optional smoke-test build. Builds the Windows x64 release executable and uploads it as the `open-winapp-launcher-windows-x64` workflow artifact (kept 3 days). Nothing else uses this artifact. |
+| Push of a `vMAJOR.MINOR.PATCH` tag | `release.yml`: validate the tag, run format/test/Clippy/audit, build, package, and publish a GitHub Release with the CHANGELOG notes |
+
+`release.yml` always builds its own binaries from the tagged commit; it does not
+reuse a `build.yml` artifact. Pushes to `main` do not build automatically, because
+pull requests are already built and tested by `checks.yml` before merge.
 
 Neither workflow signs binaries; Authenticode signing is handled in a separate
 repository.
@@ -117,8 +121,7 @@ git tag -a v0.1.1 -m "Open WinApp Launch 0.1.1"
 git push origin v0.1.1
 ```
 
-The working tree should be clean before tagging. If an old local tag with the
-same name exists (check `git tag`), delete it first with `git tag -d v0.1.1`. Push the tag explicitly; avoid
+The working tree should be clean before tagging. Push the tag explicitly; avoid
 `git push --tags`, which can publish unrelated tags.
 
 Pushing the tag runs `release.yml`. It fails unless the tag is a stable
@@ -139,11 +142,37 @@ consists of these unsigned assets:
 The full source bundle includes inactive-platform dependencies too, so it can be
 substantially larger than the binary. Retain the source asset alongside binaries.
 
+### Re-point a tag that was never pushed
+
+If a local tag with the release name already exists (check `git tag`) but points
+to an older commit, the release workflow would build that older commit and use
+its workflow files. Pushing the tag is what publishes it, so before the first
+push you can safely move it to the current `main`. First confirm it is not on
+GitHub; the following command must print nothing:
+
+```powershell
+git ls-remote --tags origin v0.1.1
+```
+
+Then move and push it:
+
+```powershell
+git fetch origin
+git tag -f v0.1.1 origin/main
+git push origin v0.1.1
+```
+
+`origin/main` must already contain the matching `Cargo.toml` version and
+`## [0.1.1]` CHANGELOG section. Never move a tag that has been pushed; release a
+new version instead (section 6).
+
 ## 6. Verify the published release
 
 The release is published immediately, so test the release candidate **before**
-tagging: run the `Build` workflow on `main` (or package locally, section 7) and
-smoke-test that build. After publishing, review the tag's **Actions** run logs
+tagging: on **Actions > Build**, choose **Run workflow** on `main` (or package
+locally, section 7), then download and smoke-test that executable. This smoke-test
+build is not what gets published: `release.yml` rebuilds from the tag, using the
+same source, lockfile, and toolchain. After publishing, review the tag's **Actions** run logs
 and download assets from the release itself, not an unrelated local build.
 
 On a clean Windows 11 x64 VM using a standard user:

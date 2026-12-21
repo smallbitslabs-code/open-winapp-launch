@@ -1,7 +1,8 @@
 name: Checks
 
-# Pull request quality and security gates. The release binary is built only after
-# merge (build.yml). The weekly schedule re-audits main for newly published advisories.
+# Pull request quality and security gates. Release binaries are built only by
+# release.yml on a version tag; build.yml is an on-demand smoke-test build.
+# The weekly schedule re-audits main for newly published advisories.
 on:
   pull_request:
   schedule:
