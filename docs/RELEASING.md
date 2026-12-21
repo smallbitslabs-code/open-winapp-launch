@@ -18,7 +18,9 @@ as you work and rename it to the version when preparing a release.
 
 | Event | Automatic result |
 |---|---|
-| Pull request, push to main, push of a `v*` tag, or manual run | `build.yml`: build the Windows x64 release executable and upload it as the `open-winapp-launcher-windows-x64` workflow artifact |
+| Pull request | `checks.yml`: rustfmt, Clippy, and tests on Windows; `cargo audit`; GitHub dependency review (blocks new dependencies with moderate+ advisories) |
+| Weekly schedule (Monday) | `checks.yml`: `cargo audit` of `main` for newly published advisories |
+| Push to main (including merged PRs) or manual run | `build.yml`: build the Windows x64 release executable and upload it as the `open-winapp-launcher-windows-x64` workflow artifact |
 | Push of a `vMAJOR.MINOR.PATCH` tag | `release.yml`: validate the tag, run format/test/Clippy/audit, package, and publish a GitHub Release with the CHANGELOG notes |
 
 Neither workflow signs binaries; Authenticode signing is handled in a separate
@@ -38,8 +40,10 @@ These are server settings, not things a YAML file or local branch can enforce.
   permissions by default; keep approval of fork workflows enabled and do not
   expose secrets to fork PRs. Permit only required actions.
 - **Settings > Rules > Rulesets** (or branch protection): target `main`; require
-  pull requests, resolved discussions, and the passing `Build Windows x64` check
-  from `Build`. Select checks after their first run.
+  pull requests, resolved discussions, and the passing `Format, Clippy, and tests`,
+  `Security audit (cargo audit)`, and `Dependency review` checks from `Checks`.
+  Select checks after their first run. Dependency review requires the dependency
+  graph (**Settings > Code security**), which is on by default for public repositories.
   Require review by another maintainer when one is available. Block force pushes
   and branch deletion; keep the bypass list as small as possible.
 

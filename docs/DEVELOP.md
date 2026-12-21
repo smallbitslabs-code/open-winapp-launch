@@ -104,7 +104,9 @@ cargo install cargo-bundle-licenses --version 5.0.0 --locked
 For version 0.1.0, the installer is `dist\open-winapp-launcher-setup-0.1.0.exe`.
 It installs per-user without elevation; optional tasks add a desktop shortcut,
 enable startup, or launch the app after installation. Move any existing `dist`
-directory before packaging again. CI ([build.yml](../.github/workflows/build.yml))
-only builds and uploads the unsigned executable; on a version tag,
+directory before packaging again. Pull requests run
+[checks.yml](../.github/workflows/checks.yml) (format, Clippy, tests, security
+audit, dependency review). After merge, [build.yml](../.github/workflows/build.yml)
+builds and uploads the unsigned executable from `main`; on a version tag,
 [release.yml](../.github/workflows/release.yml) packages and publishes the GitHub
 Release. See the [release guide](RELEASING.md) for the complete process and review checklist.
