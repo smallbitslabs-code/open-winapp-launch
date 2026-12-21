@@ -12,14 +12,17 @@ version. Increase PATCH for compatible fixes, MINOR for new functionality, and
 MAJOR for incompatible changes. Before 1.0, document incompatible changes
 explicitly. This workflow supports stable releases only, not prerelease suffixes.
 
-| Event | Automatic result (`.github/workflows/build.yml`) |
-|---|---|
-| Pull request, push to main, push of a `v*` tag, or manual run | Build the Windows x64 release executable and upload it as the `open-winapp-launcher-windows-x64` workflow artifact |
+Release notes live in [CHANGELOG.md](../CHANGELOG.md) under a
+`## [MAJOR.MINOR.PATCH] - YYYY-MM-DD` heading. Add entries under `## [Unreleased]`
+as you work and rename it to the version when preparing a release.
 
-The build workflow produces only the unsigned binary. Signing, packaging, and
-release publication are intended to be handled by a separate workflow that
-consumes that artifact; until it exists, package locally (section 7) and run
-format, test, Clippy, and `cargo audit` checks yourself (section 4).
+| Event | Automatic result |
+|---|---|
+| Pull request, push to main, push of a `v*` tag, or manual run | `build.yml`: build the Windows x64 release executable and upload it as the `open-winapp-launcher-windows-x64` workflow artifact |
+| Push of a `vMAJOR.MINOR.PATCH` tag | `release.yml`: validate the tag, run format/test/Clippy/audit, package, and publish a GitHub Release with the CHANGELOG notes |
+
+Neither workflow signs binaries; Authenticode signing is handled in a separate
+repository.
 
 Builds run on `windows-latest` (a Windows Server CI image), targeting
 `x86_64-pc-windows-msvc`. This produces Windows x64 binaries; it does **not** prove
@@ -52,6 +55,19 @@ to execute untrusted artifacts with a write token.
 
 ## 4. Make changes and prepare a version
 
+Release steps in short (details below):
+
+1. Bump `version` in `Cargo.toml` and add a matching `## [X.Y.Z] - YYYY-MM-DD`
+   section to `CHANGELOG.md`.
+2. Open a PR and merge it to `main` after CI and review.
+3. Tag the merged commit on `main` and push the tag. This runs `release.yml`,
+   which publishes the GitHub Release:
+
+   ```powershell
+   git tag -a v0.1.1 -m "Open WinApp Launch 0.1.1"
+   git push origin v0.1.1
+   ```
+
 Start with a clean checkout:
 
 ```powershell
@@ -60,14 +76,17 @@ git pull --ff-only
 git switch -c release/0.1.1
 ```
 
-Edit `Cargo.toml` to `version = "0.1.1"`, update user documentation, then:
+Edit `Cargo.toml` to `version = "0.1.1"`, rename the `## [Unreleased]` section of
+`CHANGELOG.md` to `## [0.1.1] - YYYY-MM-DD` (add a fresh empty `## [Unreleased]`
+above it and update the comparison links at the bottom), update user
+documentation, then:
 
 ```powershell
 cargo check
 cargo fmt --all -- --check
 cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
-git add Cargo.toml Cargo.lock README.md
+git add Cargo.toml Cargo.lock CHANGELOG.md README.md
 git diff --cached
 git commit -m "Prepare version 0.1.1"
 git push -u origin release/0.1.1
@@ -81,8 +100,8 @@ wsl.exe --exec bash -lc 'cd /mnt/c/Users/username/path/open-winapp-launch && car
 
 Stage any other intentional documentation/code changes too. `cargo check`
 refreshes the package version in `Cargo.lock`; review both together. Merge the PR
-only after CI and review. For the very first release, use the existing `0.1.0`
-version instead if that is the intended release.
+only after CI and review. The first public release is `0.1.1`; its notes are
+already in `CHANGELOG.md`, so skip the version bump and tag `v0.1.1`.
 
 ## 5. Tag the merged commit
 
@@ -90,16 +109,21 @@ version instead if that is the intended release.
 git switch main
 git pull --ff-only
 git status --short
-git tag -a v0.1.1 -m "App Launcher 0.1.1"
+git tag -a v0.1.1 -m "Open WinApp Launch 0.1.1"
 git push origin v0.1.1
 ```
 
-The working tree should be clean before tagging. Push the tag explicitly; avoid
+The working tree should be clean before tagging. If an old local tag with the
+same name exists (check `git tag`), delete it first with `git tag -d v0.1.1`. Push the tag explicitly; avoid
 `git push --tags`, which can publish unrelated tags.
 
-Pushing the tag runs the build workflow, which uploads only the unsigned
-`open-winapp-launcher.exe` as a workflow artifact. It does not validate the tag
-against `Cargo.toml`, package, or create a GitHub Release. A release consists of:
+Pushing the tag runs `release.yml`. It fails unless the tag is a stable
+`vMAJOR.MINOR.PATCH` equal to the `Cargo.toml` version, the commit is on `main`,
+and `CHANGELOG.md` has a matching section. It then runs format, test, Clippy, and
+`cargo audit`, installs a pinned Inno Setup, runs `scripts\package.ps1`, and
+publishes the GitHub Release with the changelog section as its notes. Creating a
+release for an existing tag fails rather than replacing assets. A release
+consists of these unsigned assets:
 
 - `open-winapp-launcher-setup-VERSION.exe`: per-user installer, Windows 11 minimum.
 - `open-winapp-launcher-VERSION-windows-x64.zip`: portable executable, docs, examples,
@@ -110,13 +134,13 @@ against `Cargo.toml`, package, or create a GitHub Release. A release consists of
 
 The full source bundle includes inactive-platform dependencies too, so it can be
 substantially larger than the binary. Retain the source asset alongside binaries.
-Until a signing/release workflow exists, produce these with `scripts\package.ps1`
-(section 7) and create the draft release manually.
 
-## 6. Review and publish the draft
+## 6. Verify the published release
 
-Review the tag's **Actions** run logs, then open the draft under **Releases**.
-Download artifacts from that draft, not an unrelated local build.
+The release is published immediately, so test the release candidate **before**
+tagging: run the `Build` workflow on `main` (or package locally, section 7) and
+smoke-test that build. After publishing, review the tag's **Actions** run logs
+and download assets from the release itself, not an unrelated local build.
 
 On a clean Windows 11 x64 VM using a standard user:
 
@@ -145,16 +169,17 @@ See [SECURITY.md](../SECURITY.md) for current dependency warning rationale.
 Warnings are not automatically waived by a green audit: the default audit policy
 blocks vulnerability-class advisories, not maintenance warnings.
 
-Write release notes describing changes, migration requirements, Windows support,
-and known issues. Do not describe the build as signed or externally audited.
-Select **Publish release** only when review is complete. Users find downloads
-under **Releases > Assets**; the app does not automatically update.
+Write the `CHANGELOG.md` section describing changes, migration requirements,
+Windows support, and known issues. Do not describe the build as signed or
+externally audited. Users find downloads under **Releases > Assets**; the app
+does not automatically update.
 
 If a job fails, inspect the first failing step. A build failure can be re-run for
 the same tag if the source is unchanged. If publication succeeded, re-running
-publication intentionally fails rather than silently replacing release assets;
-inspect the existing draft. For a source fix, merge a new version and create a
-new tag. Never move a public tag or overwrite public binaries.
+publication intentionally fails rather than silently replacing release assets.
+For a source fix, merge a new version and create a new tag. Never move a public
+tag or overwrite public binaries; if a release is bad, mark it as such in its
+notes or delete the release and publish a new version.
 
 ## 7. Build packages locally
 

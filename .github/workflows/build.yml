@@ -54,4 +54,4 @@ jobs:
           name: open-winapp-launcher-windows-x64
           path: target/${{ env.TARGET }}/release/open-winapp-launcher.exe
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
